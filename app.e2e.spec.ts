@@ -2,12 +2,30 @@ import { expect, test } from '@playwright/test';
 
 test.describe('public and protected browser journeys', () => {
   test('renders the public landing page and exposes the registration CTA', async ({ page }) => {
+    await page.route('https://trustseal.enamad.ir/**', (route) => route.abort());
     await page.goto('/');
 
-    await expect(page.getByRole('heading', { name: /کودک شما قهرمان قصهٔ خودش می‌شود/ })).toBeVisible();
-    await page.getByRole('link', { name: 'ساخت حساب رایگان' }).click();
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { level: 1, name: 'قصه‌ای که کودکتان قهرمان آن است.' })).toBeVisible();
+    await main.getByRole('link', { name: 'ساخت حساب رایگان', exact: true }).click();
     await expect(page).toHaveURL(/\/register$/);
     await expect(page.getByRole('heading', { name: 'حساب خانوادگی بسازید' })).toBeVisible();
+  });
+
+  test('optimizes packaged PNGs and rejects images outside the allowlist', async ({ request }) => {
+    for (const url of ['/logo.png', '/topics/teamwork-v2.png']) {
+      const response = await request.get('/_next/image', {
+        params: { url, w: 128, q: 75 },
+        headers: { Accept: 'image/webp' },
+      });
+      expect(response.ok()).toBeTruthy();
+      expect(response.headers()['content-type']).toBe('image/webp');
+    }
+
+    const response = await request.get('/_next/image', {
+      params: { url: '/og.png', w: 128, q: 75 },
+    });
+    expect(response.status()).toBe(400);
   });
 
   test('redirects an anonymous visitor from a protected route to login', async ({ page }) => {
@@ -26,7 +44,7 @@ test.describe('public and protected browser journeys', () => {
     await expect(page.locator('input[name="phone"]')).toHaveAttribute('required', '');
   });
 
-  test('completes registration against the real Nest API', async ({ page }) => {
+  test('registers, signs in and saves the profile against the real Nest API', async ({ page }) => {
     test.skip(
       process.env.FULL_STACK_E2E !== '1',
       'Set FULL_STACK_E2E=1 with the Nest API and test database running.',
@@ -44,6 +62,23 @@ test.describe('public and protected browser journeys', () => {
     // Registration is the whole of signing up now — the session comes back
     // with the account, so this lands in the product. No API is mocked.
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 10_000 });
+
+    await page.context().clearCookies();
+    await page.goto('/login');
+    await page.locator('input[name="phone"]').fill(phone);
+    await page.locator('input[name="password"]').fill(password);
+    await page.getByRole('button', { name: 'ورود', exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/, { timeout: 10_000 });
+
+    await page.goto('/profile');
+    await expect(page.getByRole('heading', { name: 'پروفایل' })).toBeVisible();
+    const fullName = page.locator('input[name="fullName"]');
+    await expect(fullName).toHaveValue('والد مرورگر');
+    await fullName.fill('والد ویرایش‌شده');
+    await page.getByRole('button', { name: 'ذخیرهٔ تغییرات' }).click();
+    await expect(page.getByText('تغییرات ذخیره شد.')).toBeVisible();
+    await page.reload();
+    await expect(fullName).toHaveValue('والد ویرایش‌شده');
   });
 
   test('reveals a password when the eye beside the field is pressed', async ({

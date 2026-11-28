@@ -79,6 +79,16 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   // Version disclosure buys an attacker a CVE list and buys us nothing.
   poweredByHeader: false,
+  images: {
+    // Only these packaged PNGs are rendered through next/image.
+    localPatterns: [
+      { pathname: '/logo.png', search: '' },
+      { pathname: '/topics/*.png', search: '' },
+    ],
+    remotePatterns: [],
+    formats: ['image/webp'],
+    dangerouslyAllowSVG: false,
+  },
   experimental: {
     // Required for forbidden() / unauthorized() and their file conventions,
     // which the DAL uses to reject cross-role access.

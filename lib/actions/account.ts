@@ -16,9 +16,6 @@ export interface ActionState {
   text: string;
 }
 
-/** The state a form starts in, before anything has been submitted. */
-export const IDLE: ActionState = { tone: 'idle', text: '' };
-
 /**
  * Runs one authenticated mutation against the API and normalises the outcome.
  *
@@ -94,7 +91,7 @@ export async function changePassword(
     { currentPassword, newPassword, confirmPassword },
     'گذرواژه عوض شد.',
   );
-  if (result.tone === 'success') revalidatePath('/settings');
+  if (result.tone === 'success') revalidatePath('/profile');
   return result;
 }
 

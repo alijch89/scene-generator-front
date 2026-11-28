@@ -7,19 +7,16 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { PasswordInput } from '@/components/form';
+import { Input, PasswordInput } from '@/components/form';
 import { api } from '@/lib/api';
 
 /** Length the API enforces, mirrored here so the button can say why it is off. */
 const MIN_LENGTH = 8;
+const MAX_LENGTH = 128;
 
 /**
- * «بازنشانی گذرواژه» — the recovery path, now that no reset link can be sent.
- *
- * The new password is shown back to the administrator once, because they have
- * to read it out to the account holder; the account is forced to replace it at
- * its next sign-in, so what is on screen here stops being a credential the
- * moment it is used.
+ * Matches the mobile number and issues a temporary password for support
+ * to pass to the account holder. The first sign-in requires replacement.
  */
 export function UserPasswordReset({
   userId,
@@ -31,12 +28,14 @@ export function UserPasswordReset({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const tooShort = password.length > 0 && password.length < MIN_LENGTH;
+  const validPhone = /^09[0-9]{9}$/.test(phone);
 
   /** Sends the replacement password and refreshes the audited detail view. */
   async function apply(event: React.FormEvent<HTMLFormElement>) {
@@ -44,8 +43,9 @@ export function UserPasswordReset({
     setBusy(true);
     setError(null);
     try {
-      await api.patch(`/admin/users/${userId}/password`, { password });
+      await api.patch(`/admin/users/${userId}/password`, { phone, password });
       setIssued(password);
+      setPhone('');
       setPassword('');
       setOpen(false);
       router.refresh();
@@ -68,7 +68,7 @@ export function UserPasswordReset({
       {issued ? (
         <div className="mb-3 rounded-lg border border-success bg-elev px-3.5 py-3">
           <strong className="block text-[12.5px]">
-            گذرواژهٔ تازه ساخته شد
+            گذرواژهٔ موقت ثبت شد
           </strong>
           <p className="mt-1.5 text-[11.5px] leading-[1.9] text-muted">
             آن را به کاربر بدهید. همهٔ نشست‌های باز بسته شد و کاربر در اولین
@@ -82,14 +82,29 @@ export function UserPasswordReset({
 
       {open ? (
         <form onSubmit={apply} className="flex flex-col gap-2.5">
+          <label className="text-[12px] font-semibold" htmlFor="reset-phone">
+            شمارهٔ موبایلی که کاربر اعلام کرده
+          </label>
+          <Input
+            id="reset-phone"
+            type="tel"
+            inputMode="numeric"
+            pattern="09[0-9]{9}"
+            placeholder="09123456789"
+            dir="ltr"
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+            required
+          />
           <label className="text-[12px] font-semibold" htmlFor="new-password">
-            گذرواژهٔ تازه
+            گذرواژهٔ موقت
           </label>
           <PasswordInput
             id="new-password"
             autoComplete="new-password"
             required
             minLength={MIN_LENGTH}
+            maxLength={MAX_LENGTH}
             placeholder="حداقل ۸ نویسه"
             value={password}
             invalid={tooShort}
@@ -98,7 +113,7 @@ export function UserPasswordReset({
           <div className="flex flex-wrap gap-2">
             <button
               type="submit"
-              disabled={busy || password.length < MIN_LENGTH}
+              disabled={busy || !validPhone || password.length < MIN_LENGTH}
               className="rounded-lg border border-border bg-elev px-3.5 py-2.25 text-[12.5px] font-semibold disabled:opacity-60"
             >
               {busy ? 'در حال بازنشانی…' : 'بازنشانی گذرواژه'}
@@ -107,6 +122,7 @@ export function UserPasswordReset({
               type="button"
               onClick={() => {
                 setOpen(false);
+                setPhone('');
                 setPassword('');
                 setError(null);
               }}

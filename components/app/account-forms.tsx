@@ -21,7 +21,7 @@ import {
   passwordStrength,
 } from '@/components/form';
 import {
-  IDLE,
+  type ActionState,
   changePassword,
   revokeOtherSessions,
   revokeSession,
@@ -33,6 +33,8 @@ import { faDate } from '@/lib/fa';
 import type { NotificationPrefs, SessionDto } from '@/lib/types';
 import type { UserDto } from '@/lib/session';
 import { useTheme } from '@/app/providers';
+
+const IDLE: ActionState = { tone: 'idle', text: '' };
 
 /** اطلاعات شخصی. The login phone is shown but changes require verification. */
 export function ProfileForm({ user }: { user: UserDto }) {
@@ -91,9 +93,19 @@ export function ProfileForm({ user }: { user: UserDto }) {
  * box and the reveal toggle live here rather than only on the sign-up form.
  */
 export function ChangePasswordForm() {
-  const [state, action, pending] = useActionState(changePassword, IDLE);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [state, action, pending] = useActionState(
+    async (previous: ActionState, form: FormData) => {
+      const result = await changePassword(previous, form);
+      if (result.tone === 'success') {
+        setPassword('');
+        setConfirm('');
+      }
+      return result;
+    },
+    IDLE,
+  );
 
   const strength = passwordStrength(password);
   const mismatch = confirm.length > 0 && confirm !== password;
@@ -118,6 +130,7 @@ export function ChangePasswordForm() {
           <PasswordInput
             name="currentPassword"
             autoComplete="current-password"
+            maxLength={128}
             required
           />
         </Field>
@@ -126,6 +139,7 @@ export function ChangePasswordForm() {
             name="newPassword"
             autoComplete="new-password"
             minLength={8}
+            maxLength={128}
             required
             value={password}
             onChange={(event) => setPassword(event.target.value)}
@@ -139,6 +153,7 @@ export function ChangePasswordForm() {
           <PasswordInput
             name="confirmPassword"
             autoComplete="new-password"
+            maxLength={128}
             required
             value={confirm}
             invalid={mismatch}

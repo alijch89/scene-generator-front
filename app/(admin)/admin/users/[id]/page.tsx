@@ -33,7 +33,7 @@ function Line({ label, value }: { label: string; value: React.ReactNode }) {
 export default async function AdminUserDetailPage({
   params,
 }: PageProps<'/admin/users/[id]'>) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const { id } = await params;
 
   const user = await sapi
@@ -45,6 +45,10 @@ export default async function AdminUserDetailPage({
 
   const badge = USER_STATUS[user.status];
   const initial = user.fullName.trim().charAt(0) || '؟';
+  const canResetPassword =
+    user.phone &&
+    user.id !== admin.id &&
+    (user.role === 'User' || admin.roles.includes('SuperAdmin'));
 
   return (
     <section className="animate-[pageIn_.35s_ease_both]">
@@ -98,10 +102,12 @@ export default async function AdminUserDetailPage({
               value={`${faPrice(user.paidTotal)} · ${faNum(user.paidCount)} تراکنش`}
             />
           </div>
-          <UserPasswordReset
-            userId={user.id}
-            pending={user.mustChangePassword}
-          />
+          {canResetPassword ? (
+            <UserPasswordReset
+              userId={user.id}
+              pending={user.mustChangePassword}
+            />
+          ) : null}
         </Panel>
 
         <Panel title={`پرونده‌های کودکان (${faDigits(user.children.length)})`}>

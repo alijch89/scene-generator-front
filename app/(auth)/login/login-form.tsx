@@ -12,6 +12,7 @@ import {
   SubmitButton,
 } from '@/components/form';
 import { ApiError, api } from '@/lib/api';
+import { safeNextPath } from '@/lib/safe-redirect';
 import { homeFor, type UserDto } from '@/lib/session';
 
 /** Login feedback states represented by the authentication design. */
@@ -63,10 +64,11 @@ export function LoginForm({
       });
       // An administrator-issued password gets you exactly one screen: the one
       // where you replace it. `next` is deliberately dropped here.
+      const safeTarget = safeNextPath(next);
       router.replace(
         user.mustChangePassword
           ? '/change-password'
-          : (next ?? homeFor(user.role)),
+          : (safeTarget ?? homeFor(user.role)),
       );
       // refresh() so the server components pick up the new session cookie.
       router.refresh();

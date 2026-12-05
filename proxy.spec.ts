@@ -123,9 +123,15 @@ describe('route proxy', () => {
       );
     });
 
-    it('ignores a next that leaves the app', () => {
+    it.each([
+      '%2F%2Fevil.example',
+      '%2F%09%2Fevil.example%2Fphish',
+      '%2F%0a%2Fevil.example%2Fphish',
+      '%2F%0d%2Fevil.example%2Fphish',
+      '%2F%2F%2Fevil.example',
+    ])('ignores a next that leaves the app (%s)', (encodedNext) => {
       const response = proxy(
-        requestFor('/login?reason=expired&next=%2F%2Fevil.example', signedIn),
+        requestFor(`/login?reason=expired&next=${encodedNext}`, signedIn),
       );
       expect(response.status).toBe(200);
       expect(response.headers.get('location')).toBeNull();

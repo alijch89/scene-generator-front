@@ -80,6 +80,22 @@ describe("request", () => {
     );
   });
 
+  it("never emits x-internal-token or x-client-ip from the browser", async () => {
+    const fetchMock = jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(response({ ok: true }, 200));
+
+    await request("/auth/change-password", {
+      method: "POST",
+      clientIp: "203.0.113.10",
+    });
+
+    const headers = (fetchMock.mock.lastCall?.[1] as RequestInit)
+      .headers as Record<string, string>;
+    expect(headers["x-internal-token"]).toBeUndefined();
+    expect(headers["x-client-ip"]).toBeUndefined();
+  });
+
   it("maps API error arrays and preserves status and payload", async () => {
     jest
       .spyOn(global, "fetch")

@@ -2,7 +2,11 @@
 
 import { revalidatePath } from 'next/cache';
 import { ApiError, request } from '@/lib/api';
-import { serverCookieHeader, verifySession } from '@/lib/dal';
+import {
+  serverClientIp,
+  serverCookieHeader,
+  verifySession,
+} from '@/lib/dal';
 
 /**
  * What every account action hands back to `useActionState`.
@@ -36,6 +40,7 @@ async function mutate(
       method,
       body,
       cookie: await serverCookieHeader(),
+      clientIp: await serverClientIp(),
     });
     return { tone: 'success', text: success };
   } catch (err) {

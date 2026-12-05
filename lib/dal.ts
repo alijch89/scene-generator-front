@@ -1,9 +1,10 @@
 import 'server-only';
 
 import { forbidden, redirect } from 'next/navigation';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { cache } from 'react';
 import { ApiError, request } from './api';
+import { extractClientIp } from './client-ip';
 import { SESSION_COOKIE, type Role, type UserDto } from './session';
 
 /**
@@ -22,6 +23,7 @@ export const getCurrentUser = cache(async (): Promise<UserDto | null> => {
   try {
     return await request<UserDto>('/auth/me', {
       cookie: `${SESSION_COOKIE}=${token}`,
+      clientIp: await serverClientIp(),
     });
   } catch (err) {
     // 401 just means the session is gone; anything else is a real fault and
@@ -66,6 +68,11 @@ export async function serverCookieHeader(): Promise<string | undefined> {
   return token ? `${SESSION_COOKIE}=${token}` : undefined;
 }
 
+/** Extracts the verified end-user IP from incoming reverse-proxy headers. */
+export async function serverClientIp(): Promise<string | undefined> {
+  return extractClientIp(await headers());
+}
+
 /**
  * A session can expire after the layout has validated it but before a page's
  * data request reaches the API. Keep that ordinary case out of error
@@ -89,7 +96,11 @@ async function withSessionExpiryRedirect<T>(requestPromise: Promise<T>) {
 export const sapi = {
   get: async <T>(path: string) =>
     withSessionExpiryRedirect(
-      request<T>(path, { method: 'GET', cookie: await serverCookieHeader() }),
+      request<T>(path, {
+        method: 'GET',
+        cookie: await serverCookieHeader(),
+        clientIp: await serverClientIp(),
+      }),
     ),
   /**
    * Only for idempotent server-side calls made while rendering — re-requesting
@@ -102,6 +113,7 @@ export const sapi = {
         method: 'POST',
         body,
         cookie: await serverCookieHeader(),
+        clientIp: await serverClientIp(),
       }),
     ),
 };

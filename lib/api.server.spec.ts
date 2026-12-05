@@ -84,4 +84,44 @@ describe("request, running on the server", () => {
       }),
     );
   });
+
+  it("forwards x-client-ip alongside x-internal-token on server mutations (SEC-2026-005)", async () => {
+    process.env.INTERNAL_API_TOKEN = "internal-secret";
+    const fetchMock = jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(response({ ok: true }));
+
+    await request("/auth/change-password", {
+      method: "POST",
+      body: { currentPassword: "a", newPassword: "b", confirmPassword: "b" },
+      clientIp: "203.0.113.10",
+    });
+
+    const lastCall = fetchMock.mock.calls.at(-1);
+    const headers = (lastCall?.[1] as RequestInit).headers as Record<
+      string,
+      string
+    >;
+    expect(headers["x-internal-token"]).toBe("internal-secret");
+    expect(headers["x-client-ip"]).toBe("203.0.113.10");
+  });
+
+  it("does not forward x-client-ip when INTERNAL_API_TOKEN is unset", async () => {
+    const fetchMock = jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(response({ ok: true }));
+
+    await request("/auth/change-password", {
+      method: "POST",
+      clientIp: "203.0.113.10",
+    });
+
+    const lastCall = fetchMock.mock.calls.at(-1);
+    const headers = (lastCall?.[1] as RequestInit).headers as Record<
+      string,
+      string
+    >;
+    expect(headers["x-internal-token"]).toBeUndefined();
+    expect(headers["x-client-ip"]).toBeUndefined();
+  });
 });

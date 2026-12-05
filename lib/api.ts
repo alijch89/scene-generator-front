@@ -23,6 +23,8 @@ const SERVER_API_URL = process.env.INTERNAL_API_URL || API_URL;
 /** Non-simple header required by the API for every state-changing request. */
 export const CSRF_PROTECTION_HEADER = "x-csrf-protection";
 export const CSRF_PROTECTION_VALUE = "1";
+/** End-user IP forwarded by server actions/SSR alongside x-internal-token. */
+export const CLIENT_IP_HEADER = "x-client-ip";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -43,10 +45,14 @@ const baseUrl = () =>
  * which is `undefined` in the browser bundle, and applied only on the server
  * branch. Inlining it would hand every visitor the exemption.
  */
-const internalHeaders = (): Record<string, string> => {
+const internalHeaders = (clientIp?: string): Record<string, string> => {
   if (typeof window !== "undefined") return {};
   const token = process.env.INTERNAL_API_TOKEN;
-  return token ? { "x-internal-token": token } : {};
+  if (!token) return {};
+  return {
+    "x-internal-token": token,
+    ...(clientIp ? { [CLIENT_IP_HEADER]: clientIp } : {}),
+  };
 };
 
 /**
@@ -91,6 +97,8 @@ type RequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
   /** Server components pass the incoming Cookie header through here. */
   cookie?: string;
+  /** Verified end-user IP forwarded by server components and Server Actions. */
+  clientIp?: string;
 };
 
 /**
@@ -104,7 +112,7 @@ type RequestOptions = Omit<RequestInit, "body"> & {
  */
 export async function request<T>(
   path: string,
-  { body, cookie, headers, ...init }: RequestOptions = {},
+  { body, cookie, clientIp, headers, ...init }: RequestOptions = {},
 ): Promise<T> {
   const isFormData =
     typeof FormData !== "undefined" && body instanceof FormData;
@@ -119,7 +127,7 @@ export async function request<T>(
         : { "content-type": "application/json" }),
       ...(cookie ? { cookie } : {}),
       ...headers,
-      ...internalHeaders(),
+      ...internalHeaders(clientIp),
       ...intentHeaders(init.method),
     },
     // The browser must supply FormData's boundary; JSON keeps the old client contract.

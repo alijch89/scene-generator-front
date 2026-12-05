@@ -39,11 +39,18 @@ export const ART_STYLE_TEXT: Record<IllustrationStyle, string> = {
   PAPERCUT: 'کلاژ کاغذی',
 };
 
-/** Scene count each length preset fills in; the field stays editable. */
+/** Scene count each length preset fills in; the field stays editable within the tier cap. */
 export const SCENES_FOR_LENGTH: Record<StoryLength, number> = {
   SHORT: 6,
   MEDIUM: 8,
   LONG: 12,
+};
+
+/** Maximum scene count allowed for each paid length tier (mirrors backend SEC-2026-007). */
+export const MAX_SCENES_FOR_LENGTH: Record<StoryLength, number> = {
+  SHORT: 6,
+  MEDIUM: 10,
+  LONG: 15,
 };
 
 export const CONSIDERATION_EXAMPLES = [
@@ -297,8 +304,9 @@ export function isBlocked(draft: WizardDraft, child?: ChildDto): boolean {
       return (
         !draft.artStyle.trim() ||
         !draft.ageRange.trim() ||
+        !Number.isInteger(draft.nScenes) ||
         draft.nScenes < 1 ||
-        draft.nScenes > 50 ||
+        draft.nScenes > MAX_SCENES_FOR_LENGTH[draft.length] ||
         !charactersAreValid(draft.characters)
       );
     default:

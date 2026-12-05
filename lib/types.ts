@@ -465,6 +465,8 @@ export interface AdminStoryJobsDto {
     length: StoryLength;
     status: StoryStatus;
     failureReason: string | null;
+    moderationRejected?: boolean;
+    retryCount?: number;
     generationDurationMs: number | null;
     createdAt: string;
     childName: string | null;

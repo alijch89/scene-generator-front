@@ -19,6 +19,7 @@ import {
   AGE_RANGE_EXAMPLES,
   CONSIDERATION_EXAMPLES,
   LENGTHS,
+  MAX_SCENES_FOR_LENGTH,
   MORAL_EXAMPLES,
   SCENES_FOR_LENGTH,
   STYLES,
@@ -81,11 +82,12 @@ export function CustomizeStep({
             ))}
           </div>
           <label className="mt-4 flex max-w-64 flex-col gap-1.5 text-[12.5px] text-muted">
-            تعداد صحنهٔ دلخواه
+            تعداد صحنهٔ دلخواه (حداکثر{' '}
+            {faDigits(MAX_SCENES_FOR_LENGTH[draft.length])} صحنه)
             <input
               type="number"
               min={1}
-              max={50}
+              max={MAX_SCENES_FOR_LENGTH[draft.length]}
               value={draft.nScenes}
               onChange={(event) =>
                 dispatch({

@@ -113,6 +113,31 @@ describe("WizardForm supporting characters", () => {
     expect(screen.getByText("۹۹۹٬۰۰۰ تومان")).toBeInTheDocument();
   });
 
+  it("bounds nScenes to the selected length tier on the customise step (SEC-2026-007)", async () => {
+    const user = userEvent.setup();
+    render(<WizardForm childProfiles={[child]} prices={prices} />);
+    await toCustomise(user);
+
+    const shortButton = screen
+      .getByText("کوتاه", { exact: true })
+      .closest("button")!;
+    await user.click(shortButton);
+
+    const scenesInput = screen.getByRole("spinbutton", {
+      name: /تعداد صحنهٔ دلخواه/,
+    });
+    expect(scenesInput).toHaveAttribute("max", "6");
+    expect(scenesInput).toHaveValue(6);
+
+    await user.clear(scenesInput);
+    await user.type(scenesInput, "50");
+    expect(screen.getByRole("button", { name: "ادامه" })).toBeDisabled();
+
+    await user.clear(scenesInput);
+    await user.type(scenesInput, "6");
+    expect(screen.getByRole("button", { name: "ادامه" })).toBeEnabled();
+  });
+
   it("never lets a character be started inside the wizard", async () => {
     const user = userEvent.setup();
     const { container } = render(

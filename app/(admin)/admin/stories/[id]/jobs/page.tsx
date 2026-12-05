@@ -64,9 +64,11 @@ export default async function AdminStoryJobsPage({
       ? 'این قصه همین حالا در حال ساخت است.'
       : story.status === 'READY'
         ? 'این قصه ساخته شده و در کتابخانهٔ خانواده است.'
-        : !paid
-          ? 'تا وقتی پرداخت این سفارش تأیید نشده، ساخت دوباره در کار نیست.'
-          : undefined;
+        : story.moderationRejected
+          ? 'این قصه در بازبینی محتوا رد شده و امکان اجرای دوباره ندارد.'
+          : !paid
+            ? 'تا وقتی پرداخت این سفارش تأیید نشده، ساخت دوباره در کار نیست.'
+            : undefined;
 
   return (
     <section className="animate-[pageIn_.35s_ease_both]">

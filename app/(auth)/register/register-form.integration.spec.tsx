@@ -26,22 +26,55 @@ describe('RegisterForm integration', () => {
     router.refresh.mockReset();
   });
 
-  it('shows a duplicate-account error returned by the API', async () => {
+  it('shows a non-enumerating conflict message with a login link on 409 (SEC-2026-009)', async () => {
     const user = userEvent.setup();
     jest.spyOn(global, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ message: 'already exists' }), {
-        status: 409,
-        statusText: 'Conflict',
-      }),
+      new Response(
+        JSON.stringify({
+          code: 'REGISTRATION_UNAVAILABLE',
+          message: 'registration unavailable',
+        }),
+        {
+          status: 409,
+          statusText: 'Conflict',
+        },
+      ),
     );
     render(<RegisterForm />);
 
     await fillForm(user);
     await user.click(screen.getByRole('button', { name: 'ساخت حساب' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'این شماره قبلاً ثبت شده',
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('امکان ثبت‌نام با این مشخصات وجود ندارد');
+    expect(alert).not.toHaveTextContent('این شماره قبلاً ثبت شده');
+    expect(screen.getByRole('link', { name: 'وارد شوید' })).toHaveAttribute(
+      'href',
+      '/login',
     );
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('shows a localized 15-minute warning when registration is rate-limited (SEC-2026-009)', async () => {
+    const user = userEvent.setup();
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({ message: 'ThrottlerException: Too Many Requests' }),
+        {
+          status: 429,
+          statusText: 'Too Many Requests',
+        },
+      ),
+    );
+    render(<RegisterForm />);
+
+    await fillForm(user);
+    await user.click(screen.getByRole('button', { name: 'ساخت حساب' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('تلاش‌های زیادی برای ثبت‌نام انجام شده');
+    expect(alert).toHaveTextContent('۱۵ دقیقه');
+    expect(alert).not.toHaveTextContent('ThrottlerException');
     expect(router.replace).not.toHaveBeenCalled();
   });
 
@@ -71,7 +104,7 @@ describe('RegisterForm integration', () => {
             phone: '09123456789',
             roles: ['User'],
             role: 'User',
-            phoneVerified: true,
+            phoneVerified: false,
             mustChangePassword: false,
             prefs: {},
             createdAt: '2026-01-01T00:00:00.000Z',

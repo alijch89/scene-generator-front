@@ -33,7 +33,11 @@ import { homeFor, type UserDto } from '@/lib/session';
 export function RegisterForm() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<React.ReactNode | null>(null);
+  const [alert, setAlert] = useState<{
+    tone: 'error' | 'warning';
+    icon: string;
+    content: React.ReactNode;
+  } | null>(null);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
 
@@ -49,7 +53,7 @@ export function RegisterForm() {
     const fullName = String(form.get('fullName') ?? '').trim();
 
     setLoading(true);
-    setError(null);
+    setAlert(null);
 
     try {
       const { user } = await api.post<{ user: UserDto }>('/auth/register', {
@@ -63,22 +67,36 @@ export function RegisterForm() {
       // refresh() so the server components pick up the new session cookie.
       router.refresh();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        setError(
-          <>
-            این شماره قبلاً ثبت شده.{' '}
-            <Link href="/login" className="font-bold">
-              وارد شوید
-            </Link>
-            .
-          </>,
-        );
+      if (err instanceof ApiError && err.status === 429) {
+        setAlert({
+          tone: 'warning',
+          icon: '!',
+          content:
+            'تلاش‌های زیادی برای ثبت‌نام انجام شده است. ۱۵ دقیقهٔ دیگر دوباره امتحان کنید.',
+        });
+      } else if (err instanceof ApiError && err.status === 409) {
+        setAlert({
+          tone: 'error',
+          icon: '✕',
+          content: (
+            <>
+              امکان ثبت‌نام با این مشخصات وجود ندارد. اگر پیش‌تر حساب ساخته‌اید،{' '}
+              <Link href="/login" className="font-bold">
+                وارد شوید
+              </Link>
+              .
+            </>
+          ),
+        });
       } else {
-        setError(
-          err instanceof ApiError
-            ? err.message
-            : 'اتصال برقرار نشد. دوباره تلاش کنید.',
-        );
+        setAlert({
+          tone: 'error',
+          icon: '✕',
+          content:
+            err instanceof ApiError
+              ? err.message
+              : 'اتصال برقرار نشد. دوباره تلاش کنید.',
+        });
       }
       setLoading(false);
     }
@@ -97,9 +115,9 @@ export function RegisterForm() {
         فقط با شمارهٔ موبایل و یک گذرواژه؛ اولین قصه را همین امشب بسازید.
       </p>
 
-      {error && (
-        <Alert tone="error" icon="✕">
-          {error}
+      {alert && (
+        <Alert tone={alert.tone} icon={alert.icon}>
+          {alert.content}
         </Alert>
       )}
 

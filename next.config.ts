@@ -74,8 +74,9 @@ const securityHeaders = [
 
 /** Next.js configuration for the frontend application. */
 const nextConfig: NextConfig = {
-  // Emits .next/standalone with a self-contained server.js and only the
-  // traced node_modules, which is what the Docker runtime stage copies.
+  // Emits standalone build artifacts into the configured dist directory so
+  // isolated Playwright runs (.next-e2e) never contend with a running next dev.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   output: 'standalone',
   // Version disclosure buys an attacker a CVE list and buys us nothing.
   poweredByHeader: false,

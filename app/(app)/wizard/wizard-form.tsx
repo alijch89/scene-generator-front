@@ -9,6 +9,10 @@ import { useReducer, useState } from 'react';
 import { Alert } from '@/components/form';
 import { ApiError, api } from '@/lib/api';
 import { faDigits } from '@/lib/fa';
+import {
+  INVALID_PAY_URL_MESSAGE,
+  navigateToPayUrl,
+} from '@/lib/payment-navigation';
 import type {
   ChildDto,
   ChildRelationDto,
@@ -109,7 +113,11 @@ export function WizardForm({
 
       const created = await api.post<CreatedStory>('/stories', form);
       // Straight to the gateway — nothing is generated until it confirms.
-      window.location.href = created.payUrl;
+      if (!navigateToPayUrl(created.payUrl)) {
+        setError(INVALID_PAY_URL_MESSAGE);
+        setBusy(false);
+        return;
+      }
     } catch (err) {
       setError(
         err instanceof ApiError

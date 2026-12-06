@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { browserNavigation } from '@/lib/payment-navigation';
 import type { StoryDto, StoryStatus } from '@/lib/types';
 import { StoryCard } from './story-card';
 
@@ -187,4 +188,71 @@ it('offers online viewing and downloading for ready stories and never regenerati
   expect(
     screen.queryByRole('button', { name: 'تلاش دوباره بدون پرداخت' }),
   ).not.toBeInTheDocument();
+});
+
+it.each(['AWAITING_PAYMENT', 'DRAFT'] as const)(
+  'renders an explicit POST payment button (not a prefetchable GET link) for %s stories (SEC-2026-016)',
+  async (status) => {
+    const assignSpy = jest
+      .spyOn(browserNavigation, 'assign')
+      .mockImplementation(() => {});
+    (global.fetch as jest.Mock).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          payUrl:
+            'https://payment.zarinpal.com/pg/StartPay/A00000000000000000000000000000000001',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+
+    const user = userEvent.setup();
+    render(<StoryCard story={{ ...story, status }} />);
+
+    expect(
+      screen.queryByRole('link', { name: 'ادامهٔ پرداخت' }),
+    ).not.toBeInTheDocument();
+    expect(global.fetch).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'ادامهٔ پرداخت' }));
+
+    await waitFor(() =>
+      expect(assignSpy).toHaveBeenCalledWith(
+        'https://payment.zarinpal.com/pg/StartPay/A00000000000000000000000000000000001',
+      ),
+    );
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/stories/story-1/order'),
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        headers: expect.objectContaining({ 'x-csrf-protection': '1' }),
+      }),
+    );
+    assignSpy.mockRestore();
+  },
+);
+
+it('rejects an invalid payUrl scheme returned by POST /stories/:id/order (SEC-2026-016)', async () => {
+  const assignSpy = jest
+    .spyOn(browserNavigation, 'assign')
+    .mockImplementation(() => {});
+  (global.fetch as jest.Mock).mockResolvedValueOnce(
+    new Response(JSON.stringify({ payUrl: 'javascript:alert(1)' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }),
+  );
+
+  const user = userEvent.setup();
+  render(<StoryCard story={{ ...story, status: 'AWAITING_PAYMENT' }} />);
+
+  await user.click(screen.getByRole('button', { name: 'ادامهٔ پرداخت' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'نشانی درگاه پرداخت معتبر نیست.',
+  );
+  expect(assignSpy).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'ادامهٔ پرداخت' })).toBeEnabled();
+  assignSpy.mockRestore();
 });

@@ -22,15 +22,26 @@ describe('order presentation rules', () => {
     ['FAILED', { kind: 'pay', label: 'پرداخت دوباره' }],
     ['CANCELLED', { kind: 'pay', label: 'پرداخت دوباره' }],
   ] as const)('chooses the correct action for %s', (status, action) => {
-    expect(orderAction(status)).toEqual(action);
+    expect(orderAction(status, 'story-1')).toEqual(action);
   });
 
   it.each(['REFUNDED'] as const)(
     'does not offer another charge while an order is %s',
     (status) => {
-      expect(orderAction(status)).toBeNull();
+      expect(orderAction(status, 'story-1')).toBeNull();
     },
   );
+
+  it('hides payment actions when the story was deleted (storyId: null) while keeping paid invoices (SEC-2026-016)', () => {
+    expect(orderAction('PAID', null)).toEqual({
+      kind: 'invoice',
+      label: 'دریافت فاکتور',
+    });
+    expect(orderAction('PENDING', null)).toBeNull();
+    expect(orderAction('FAILED', null)).toBeNull();
+    expect(orderAction('CANCELLED', null)).toBeNull();
+    expect(orderAction('REFUNDED', null)).toBeNull();
+  });
 
   it('falls back safely when the backend adds an unknown status', () => {
     expect(getOrderStatus('NEW_GATEWAY_STATE')).toEqual({

@@ -1,9 +1,10 @@
 /**
  * @file safe-redirect.ts
- * @description Constrains caller-supplied redirect targets to paths inside this application.
+ * @description Constrains in-app redirects to same-origin paths and external payment handoffs to validated HTTP(S) URLs.
  */
 
 const SENTINEL_ORIGIN = 'https://shahrzad.internal';
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /** Rejects ASCII control characters (C0/DEL, stripped by WHATWG URL parsing) and backslashes. */
 function hasUnsafeRedirectChars(value: string): boolean {
@@ -44,4 +45,51 @@ export function safeNextPath(value: unknown): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Validates an external payment-gateway URL returned by the API (SEC-2026-016).
+ *
+ * Requires an absolute `https:` URL (or `http:` only in non-production
+ * environments or for loopback test gateways). Rejects dangerous schemes such
+ * as `javascript:` or `data:`, relative / protocol-relative targets, embedded
+ * credentials, surrounding whitespace, backslashes, and ASCII control chars.
+ */
+export function safePayUrl(
+  value: unknown,
+  options?: { allowHttp?: boolean },
+): string | undefined {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value !== value.trim()
+  ) {
+    return undefined;
+  }
+  if (hasUnsafeRedirectChars(value)) return undefined;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return undefined;
+  }
+
+  if (!parsed.hostname || parsed.username || parsed.password) {
+    return undefined;
+  }
+
+  if (parsed.protocol === 'https:') {
+    return parsed.toString();
+  }
+
+  if (parsed.protocol === 'http:') {
+    const allowHttp =
+      options?.allowHttp ??
+      (process.env.NODE_ENV !== 'production' ||
+        LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase()));
+    return allowHttp ? parsed.toString() : undefined;
+  }
+
+  return undefined;
 }

@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { EmptyState, PrimaryLink, SecondaryLink } from '@/components/app/ui';
+import { PayStoryButton } from '@/components/app/story-actions';
+import { EmptyState, SecondaryLink } from '@/components/app/ui';
 import { Logo } from '@/components/logo';
 import { StatusBadge } from '@/components/status-badge';
 import { ApiError } from '@/lib/api';
@@ -49,22 +50,23 @@ export default async function InvoicePage({
   if (order.status !== 'PAID') {
     const status = getOrderStatus(order.status);
     const canRetryPayment =
-      order.status === 'PENDING' ||
-      order.status === 'FAILED' ||
-      order.status === 'CANCELLED';
+      Boolean(order.storyId) &&
+      (order.status === 'PENDING' ||
+        order.status === 'FAILED' ||
+        order.status === 'CANCELLED');
     return (
       <section className="mx-auto max-w-130 py-[5vh]">
         <EmptyState
           icon={status.icon}
           title="برای این سفارش هنوز فاکتوری صادر نشده است."
           action={
-            <div className="flex flex-wrap justify-center gap-2.75">
-              {canRetryPayment ? (
-                <PrimaryLink href={`/stories/${order.storyId}/pay`}>
+            <div className="flex flex-wrap items-start justify-center gap-2.75">
+              {canRetryPayment && order.storyId ? (
+                <PayStoryButton storyId={order.storyId} variant="primary">
                   {order.status === 'PENDING'
                     ? 'ادامهٔ پرداخت'
                     : 'پرداخت دوباره'}
-                </PrimaryLink>
+                </PayStoryButton>
               ) : null}
               <SecondaryLink href="/transactions">صورت‌حساب</SecondaryLink>
             </div>

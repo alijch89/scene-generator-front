@@ -1,6 +1,6 @@
 /**
  * @file story-actions.tsx
- * @description Implements client-side favorite toggling and the contextual story action menu.
+ * @description Implements client-side favorite toggling, payment initiation, paid retries, and story deletion.
  */
 
 'use client';
@@ -9,6 +9,10 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Modal, ModalHeader } from '@/components/app/dialog';
 import { ApiError, api } from '@/lib/api';
+import {
+  INVALID_PAY_URL_MESSAGE,
+  navigateToPayUrl,
+} from '@/lib/payment-navigation';
 import type { StoryDto } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -52,6 +56,91 @@ export function FavoriteButton({
     >
       {on ? '✦' : '✧'}
     </button>
+  );
+}
+
+const PAY_BUTTON_STYLE = {
+  primary: {
+    wrapper: 'inline-flex flex-col items-center gap-2',
+    button:
+      'inline-block cursor-pointer rounded-[14px] bg-linear-to-br from-brand to-warm px-5 py-3 text-center text-[14px] font-bold text-brand-fg shadow-card transition-transform duration-200 hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0',
+    alert: 'max-w-72 text-[12.5px] text-error',
+  },
+  card: {
+    wrapper: 'flex flex-col gap-2',
+    button:
+      'block w-full cursor-pointer rounded-xl bg-linear-to-br from-brand to-warm p-2.5 text-center text-[12.5px] font-bold text-brand-fg disabled:cursor-not-allowed disabled:opacity-60',
+    alert: 'text-[12.5px] text-error',
+  },
+  link: {
+    wrapper: 'inline-flex flex-col items-end gap-1',
+    button:
+      'cursor-pointer text-[12.5px] font-bold whitespace-nowrap text-brand hover:underline disabled:cursor-not-allowed disabled:opacity-60',
+    alert: 'max-w-52 whitespace-normal text-right text-[11.5px] text-error',
+  },
+} as const;
+
+/**
+ * Starts or resumes payment for an unpaid story via an explicit client POST.
+ *
+ * Payment initiation must never run during SSR GET rendering or Next.js Link
+ * prefetching (SEC-2026-016): calling `POST /stories/:id/order` directly from
+ * the browser enforces `RequestIntentGuard`, client IP throttling, and scheme
+ * validation on the returned gateway URL.
+ */
+export function PayStoryButton({
+  storyId,
+  variant = 'primary',
+  className,
+  children,
+}: {
+  storyId: string;
+  variant?: keyof typeof PAY_BUTTON_STYLE;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const styles = PAY_BUTTON_STYLE[variant];
+
+  async function startPayment() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.post<{ payUrl: string }>(
+        `/stories/${storyId}/order`,
+      );
+      if (!navigateToPayUrl(res?.payUrl)) {
+        setError(INVALID_PAY_URL_MESSAGE);
+        setBusy(false);
+      }
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'شروع پرداخت انجام نشد. دوباره تلاش کنید.',
+      );
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={styles.wrapper}>
+      <button
+        type="button"
+        disabled={busy}
+        aria-busy={busy || undefined}
+        onClick={() => void startPayment()}
+        className={cn(styles.button, className)}
+      >
+        {busy ? 'در حال انتقال به درگاه…' : children}
+      </button>
+      {error ? (
+        <p role="alert" className={styles.alert}>
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

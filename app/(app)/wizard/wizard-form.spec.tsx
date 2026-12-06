@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { browserNavigation } from "@/lib/payment-navigation";
 import type { ChildDto, ChildRelationDto } from "@/lib/types";
 import { WizardForm } from "./wizard-form";
 
@@ -221,4 +222,76 @@ describe("WizardForm supporting characters", () => {
     await user.click(screen.getByRole("button", { name: "ادامه" }));
     expect(screen.getByText("گام ۱ از ۴")).toBeInTheDocument();
   });
+
+  it("validates payUrl before navigating to the payment gateway on submit (SEC-2026-016)", async () => {
+    const assignSpy = jest
+      .spyOn(browserNavigation, "assign")
+      .mockImplementation(() => {});
+    const fetchMock = global.fetch as jest.Mock;
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          payUrl:
+            "https://payment.zarinpal.com/pg/StartPay/A00000000000000000000000000000000001",
+        }),
+        { status: 201, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    const user = userEvent.setup();
+    render(<WizardForm childProfiles={[child]} prices={prices} />);
+
+    await user.click(screen.getByRole("button", { name: "ادامه" }));
+    await user.click(screen.getByRole("button", { name: "ادامه" }));
+    await user.click(screen.getByRole("button", { name: "ادامه" }));
+    await user.click(screen.getByRole("button", { name: "ادامه و پرداخت ✦" }));
+
+    await waitFor(() =>
+      expect(assignSpy).toHaveBeenCalledWith(
+        "https://payment.zarinpal.com/pg/StartPay/A00000000000000000000000000000000001",
+      ),
+    );
+    assignSpy.mockRestore();
+  });
+
+  it.each([
+    "javascript:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+    "//evil.example/pay",
+  ])(
+    "blocks unsafe payUrl %s returned by POST /stories and shows an alert (SEC-2026-016)",
+    async (badUrl) => {
+      const assignSpy = jest
+        .spyOn(browserNavigation, "assign")
+        .mockImplementation(() => {});
+      const fetchMock = global.fetch as jest.Mock;
+      fetchMock.mockReset();
+      fetchMock.mockResolvedValueOnce(
+        new Response(JSON.stringify({ payUrl: badUrl }), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+
+      const user = userEvent.setup();
+      render(<WizardForm childProfiles={[child]} prices={prices} />);
+
+      await user.click(screen.getByRole("button", { name: "ادامه" }));
+      await user.click(screen.getByRole("button", { name: "ادامه" }));
+      await user.click(screen.getByRole("button", { name: "ادامه" }));
+      await user.click(
+        screen.getByRole("button", { name: "ادامه و پرداخت ✦" }),
+      );
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "نشانی درگاه پرداخت معتبر نیست.",
+      );
+      expect(assignSpy).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole("button", { name: "ادامه و پرداخت ✦" }),
+      ).toBeEnabled();
+      assignSpy.mockRestore();
+    },
+  );
 });

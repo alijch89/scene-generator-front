@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { PayStoryButton } from '@/components/app/story-actions';
 import { PrimaryLink, SecondaryLink } from '@/components/app/ui';
 import { ApiError } from '@/lib/api';
 import { sapi } from '@/lib/dal';
@@ -54,7 +55,9 @@ function Panel({
       <h1 className="mb-2.5 font-display text-[clamp(23px,4vw,28px)]">{title}</h1>
       <p className="mb-5.5 text-[15px] leading-[1.95] text-muted">{lead}</p>
       {children}
-      <div className="flex flex-wrap justify-center gap-2.75">{actions}</div>
+      <div className="flex flex-wrap items-start justify-center gap-2.75">
+        {actions}
+      </div>
     </section>
   );
 }
@@ -119,14 +122,27 @@ export default async function CheckoutPage({
         icon="✓"
         tone="success"
         title="پرداخت انجام شد!"
-        lead="ساخت قصه همین حالا شروع شد. می‌توانید تماشا کنید یا صفحه را ببندید — وقتی آماده شد خبرتان می‌کنیم."
+        lead={
+          order.storyId
+            ? 'ساخت قصه همین حالا شروع شد. می‌توانید تماشا کنید یا صفحه را ببندید — وقتی آماده شد خبرتان می‌کنیم.'
+            : 'این پرداخت ثبت شده است؛ قصهٔ مرتبط با آن حذف شده است.'
+        }
         actions={
-          <>
-            <PrimaryLink href={`/stories/${order.storyId}/generating`}>
-              دیدن ساخت قصه
-            </PrimaryLink>
-            <SecondaryLink href="/library">قصه‌های من</SecondaryLink>
-          </>
+          order.storyId ? (
+            <>
+              <PrimaryLink href={`/stories/${order.storyId}/generating`}>
+                دیدن ساخت قصه
+              </PrimaryLink>
+              <SecondaryLink href="/library">قصه‌های من</SecondaryLink>
+            </>
+          ) : (
+            <>
+              <PrimaryLink href="/library">قصه‌های من</PrimaryLink>
+              <SecondaryLink href={`/transactions/${order.id}/invoice`}>
+                دریافت فاکتور
+              </SecondaryLink>
+            </>
+          )
         }
       >
         <Receipt order={order} />
@@ -143,9 +159,13 @@ export default async function CheckoutPage({
         lead="بانک تراکنش را تأیید نکرد. مبلغی از حساب شما کم نشده است و قصه‌ای هم ساخته نشد."
         actions={
           <>
-            <PrimaryLink href={`/stories/${order.storyId}/pay`}>
-              تلاش دوباره
-            </PrimaryLink>
+            {order.storyId ? (
+              <PayStoryButton storyId={order.storyId} variant="primary">
+                تلاش دوباره
+              </PayStoryButton>
+            ) : (
+              <PrimaryLink href="/library">قصه‌های من</PrimaryLink>
+            )}
             <SecondaryLink href="/help">تماس با پشتیبانی</SecondaryLink>
           </>
         }
@@ -171,13 +191,34 @@ export default async function CheckoutPage({
         lead="هیچ مبلغی کم نشد و قصه‌ای ساخته نشد. هر وقت خواستید می‌توانید ادامه دهید."
         actions={
           <>
-            <PrimaryLink href={`/stories/${order.storyId}/pay`}>
-              بازگشت به پرداخت
-            </PrimaryLink>
+            {order.storyId ? (
+              <PayStoryButton storyId={order.storyId} variant="primary">
+                بازگشت به پرداخت
+              </PayStoryButton>
+            ) : null}
             <SecondaryLink href="/dashboard">بازگشت به خانه</SecondaryLink>
           </>
         }
       />
+    );
+  }
+
+  if (order.status === 'REFUNDED') {
+    return (
+      <Panel
+        icon="↩"
+        tone="neutral"
+        title="وجه این سفارش بازگردانده شد"
+        lead="مبلغ این سفارش به حساب شما بازگردانده شده است و نیازی به پرداخت دوباره برای این سفارش نیست."
+        actions={
+          <>
+            <PrimaryLink href="/transactions">صورت‌حساب</PrimaryLink>
+            <SecondaryLink href="/dashboard">بازگشت به خانه</SecondaryLink>
+          </>
+        }
+      >
+        <Receipt order={order} />
+      </Panel>
     );
   }
 
@@ -191,9 +232,11 @@ export default async function CheckoutPage({
       lead="اگر پرداخت کرده‌اید، تأیید بانک تا چند دقیقه طول می‌کشد و نتیجه را اطلاع می‌دهیم. در غیر این صورت می‌توانید همین حالا ادامه دهید."
       actions={
         <>
-          <PrimaryLink href={`/stories/${order.storyId}/pay`}>
-            ادامهٔ پرداخت
-          </PrimaryLink>
+          {order.storyId ? (
+            <PayStoryButton storyId={order.storyId} variant="primary">
+              ادامهٔ پرداخت
+            </PayStoryButton>
+          ) : null}
           <SecondaryLink href="/dashboard">بازگشت به خانه</SecondaryLink>
         </>
       }

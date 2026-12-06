@@ -53,13 +53,16 @@ export function getOrderStatus(status: string): OrderStatusPresentation {
 }
 
 /**
- * What the row's action offers. A paid order has an invoice, retryable states
- * point back at payment, and refund states deliberately offer no new charge.
+ * What the row's action offers. A paid order always keeps its invoice (even
+ * after the story is deleted), retryable states point back at payment only
+ * while the story still exists (`storyId !== null`), and refund states
+ * deliberately offer no new charge.
  */
 /** Returns the action label associated with an order state, when one exists. */
-export const orderAction = (status: OrderStatus) => {
+export const orderAction = (status: OrderStatus, storyId: string | null) => {
   if (status === 'PAID')
     return { label: 'دریافت فاکتور', kind: 'invoice' as const };
+  if (!storyId) return null;
   if (status === 'PENDING')
     return { label: 'ادامهٔ پرداخت', kind: 'pay' as const };
   if (status === 'FAILED' || status === 'CANCELLED')

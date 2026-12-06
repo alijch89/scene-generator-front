@@ -90,28 +90,15 @@ async function withSessionExpiryRedirect<T>(requestPromise: Promise<T>) {
 }
 
 /**
- * `api` with this request's session attached. Server components read through
- * it; writes stay in client components, which have the cookie already.
+ * Read-only API client with this request's session attached. Server components
+ * read through it; state-changing writes belong in explicit user-triggered
+ * client POSTs or Server Actions — never during SSR GET rendering (SEC-2026-016).
  */
 export const sapi = {
   get: async <T>(path: string) =>
     withSessionExpiryRedirect(
       request<T>(path, {
         method: 'GET',
-        cookie: await serverCookieHeader(),
-        clientIp: await serverClientIp(),
-      }),
-    ),
-  /**
-   * Only for idempotent server-side calls made while rendering — re-requesting
-   * a payment link, for instance. Real writes belong in client components,
-   * which already hold the cookie.
-   */
-  post: async <T>(path: string, body?: unknown) =>
-    withSessionExpiryRedirect(
-      request<T>(path, {
-        method: 'POST',
-        body,
         cookie: await serverCookieHeader(),
         clientIp: await serverClientIp(),
       }),

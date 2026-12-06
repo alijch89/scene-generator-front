@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { PayStoryButton } from '@/components/app/story-actions';
 import { EmptyState, PageTitle, PrimaryLink } from '@/components/app/ui';
 import { StatusBadge } from '@/components/status-badge';
 import { sapi } from '@/lib/dal';
@@ -86,7 +87,7 @@ export default async function TransactionsPage() {
               <tbody>
                 {items.map((order) => {
                   const status = getOrderStatus(order.status);
-                  const action = orderAction(order.status);
+                  const action = orderAction(order.status, order.storyId);
 
                   return (
                     <tr key={order.id} className="border-t border-border">
@@ -107,17 +108,20 @@ export default async function TransactionsPage() {
                         </StatusBadge>
                       </td>
                       <td className="px-4 py-3.5 text-left">
-                        {action ? (
+                        {action?.kind === 'invoice' ? (
                           <Link
-                            href={
-                              action.kind === 'invoice'
-                                ? `/transactions/${order.id}/invoice`
-                                : `/stories/${order.storyId}/pay`
-                            }
+                            href={`/transactions/${order.id}/invoice`}
                             className="text-[12.5px] font-bold whitespace-nowrap"
                           >
                             {action.label}
                           </Link>
+                        ) : action?.kind === 'pay' && order.storyId ? (
+                          <PayStoryButton
+                            storyId={order.storyId}
+                            variant="link"
+                          >
+                            {action.label}
+                          </PayStoryButton>
                         ) : (
                           <span className="text-muted">—</span>
                         )}

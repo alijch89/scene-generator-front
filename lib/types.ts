@@ -120,7 +120,8 @@ export type JobStatus = "QUEUED" | "RUNNING" | "DONE" | "FAILED";
 /** Parent-facing payment order, optionally enriched with story summary fields. */
 export interface OrderDto {
   id: string;
-  storyId: string;
+  /** Null once the parent deletes the story (orders outlive stories via ON DELETE SET NULL). */
+  storyId: string | null;
   /** ریال — render with faPrice, which converts to تومان. */
   amount: number;
   currency: string;
@@ -141,7 +142,7 @@ export interface TransactionsDto {
 /** One row of the admin پرداخت‌ها table. */
 export interface AdminPaymentDto {
   id: string;
-  storyId: string;
+  storyId: string | null;
   storyTitle: string | null;
   storyStatus: StoryStatus | null;
   amount: number;

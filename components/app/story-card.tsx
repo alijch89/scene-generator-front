@@ -6,6 +6,7 @@
 import Link from 'next/link';
 import {
   FavoriteButton,
+  PayStoryButton,
   RetryStoryButton,
   StoryMenu,
 } from '@/components/app/story-actions';
@@ -162,12 +163,9 @@ export function StoryCard({ story }: { story: StoryDto }) {
               {story.childName} · {THEME_LABEL[story.theme]} · ساخت پس از پرداخت
               شروع می‌شود
             </span>
-            <Link
-              href={`/stories/${story.id}/pay`}
-              className="block w-full rounded-xl bg-linear-to-br from-brand to-warm p-2.5 text-center text-[12.5px] font-bold text-brand-fg hover:no-underline"
-            >
+            <PayStoryButton storyId={story.id} variant="card">
               ادامهٔ پرداخت
-            </Link>
+            </PayStoryButton>
           </>
         ) : (
           <>

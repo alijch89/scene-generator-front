@@ -8,14 +8,22 @@ export const metadata: Metadata = { title: 'تنظیمات سیستم' };
 
 /** Server page that retrieves all effective system settings. */
 export default async function AdminSettingsPage() {
-  await requireAdmin();
+  const admin = await requireAdmin();
+  const canEdit = admin.roles.includes('SuperAdmin');
 
   const settings = await sapi.get<AdminSettingsDto>('/admin/settings');
 
   return (
     <section className="animate-[pageIn_.35s_ease_both]">
-      <AdminHeader title="تنظیمات سیستم" count="هر تغییر در گزارش رخدادها ثبت می‌شود" />
-      <SettingsForm initial={settings} />
+      <AdminHeader
+        title="تنظیمات سیستم"
+        count={
+          canEdit
+            ? 'هر تغییر در گزارش رخدادها ثبت می‌شود'
+            : 'فقط خواندنی — ویرایش ویژهٔ مدیر ارشد است'
+        }
+      />
+      <SettingsForm initial={settings} canEdit={canEdit} />
     </section>
   );
 }

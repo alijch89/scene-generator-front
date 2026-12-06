@@ -57,6 +57,24 @@ const isClientFetch = (req: NextRequest) =>
   req.nextUrl.searchParams.has('_rsc');
 
 /**
+ * Only requests initiated by our own origin (`Sec-Fetch-Site: same-origin`)
+ * may trigger stale-cookie cleanup on `/login?reason=expired` (SEC-2026-017).
+ * Cross-site top-level GET navigations carry `SameSite=Lax` cookies and must
+ * never be able to force-logout an active user.
+ */
+const isSameOriginRequest = (req: NextRequest) =>
+  req.headers.get('sec-fetch-site')?.trim().toLowerCase() === 'same-origin';
+
+/** Detects whether the client reached this app over HTTPS (directly or via proxy). */
+const isHttpsRequest = (req: NextRequest) =>
+  req.nextUrl.protocol === 'https:' ||
+  req.headers
+    .get('x-forwarded-proto')
+    ?.split(',')[0]
+    ?.trim()
+    .toLowerCase() === 'https';
+
+/**
  * Applies optimistic login and role redirects without performing network I/O.
  *
  * @param req - Incoming Next.js request with URL and cookie access.
@@ -115,12 +133,26 @@ export function proxy(req: NextRequest) {
   // stale cookie while doing it.
   if (hasSession && isExpiredLogin) {
     const response = NextResponse.next();
-    // Only a real page load may delete the cookie. Next.js prefetches links
-    // with the visitor's cookies attached, and a prefetch is speculative: the
-    // user never asked to be on that page, so it must not log them out.
-    if (!isClientFetch(req)) {
-      response.cookies.delete(SESSION_COOKIE);
-      response.cookies.delete(ROLE_HINT_COOKIE);
+    // Only a same-origin document load may delete the cookie:
+    // - Next.js prefetches and RSC fetches carry cookies speculatively;
+    // - Cross-site top-level GET navigations carry SameSite=Lax cookies and
+    //   must never force-logout an active session (SEC-2026-017).
+    if (!isClientFetch(req) && isSameOriginRequest(req)) {
+      const secure = isHttpsRequest(req);
+      response.cookies.delete({
+        name: SESSION_COOKIE,
+        path: '/',
+        httpOnly: true,
+        sameSite: 'lax',
+        secure,
+      });
+      response.cookies.delete({
+        name: ROLE_HINT_COOKIE,
+        path: '/',
+        httpOnly: false,
+        sameSite: 'lax',
+        secure,
+      });
     }
     return response;
   }

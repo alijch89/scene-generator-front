@@ -22,8 +22,9 @@ const requestFor = (
   path: string,
   cookies: Record<string, string> = {},
   headers: Record<string, string> = {},
+  origin = 'http://localhost',
 ) => {
-  const nextUrl = new URL(`http://localhost${path}`) as URL & {
+  const nextUrl = new URL(`${origin}${path}`) as URL & {
     clone: () => URL;
   };
   nextUrl.clone = () => {
@@ -31,10 +32,14 @@ const requestFor = (
     clone.clone = () => new URL(clone.toString());
     return clone;
   };
+  const normalizedHeaders = Object.fromEntries(
+    Object.entries(headers).map(([key, value]) => [key.toLowerCase(), value]),
+  );
   return {
     nextUrl,
     headers: {
-      has: (name: string) => name.toLowerCase() in headers,
+      has: (name: string) => name.toLowerCase() in normalizedHeaders,
+      get: (name: string) => normalizedHeaders[name.toLowerCase()] ?? null,
     },
     cookies: {
       get: (name: string) =>
@@ -137,18 +142,79 @@ describe('route proxy', () => {
       expect(response.headers.get('location')).toBeNull();
     });
 
-    it('clears a stale session cookie when the page itself found it stale', () => {
+    it('clears a stale session cookie only on same-origin document loads (SEC-2026-017)', () => {
       // lib/dal.ts redirects here without `next` after the API said 401.
-      const response = proxy(requestFor('/login?reason=expired', signedIn));
+      const response = proxy(
+        requestFor('/login?reason=expired', signedIn, {
+          'sec-fetch-site': 'same-origin',
+        }),
+      );
       expect(response.status).toBe(200);
-      expect(mockDeleteCookie).toHaveBeenCalledWith('sid');
-      expect(mockDeleteCookie).toHaveBeenCalledWith('role');
+      expect(mockDeleteCookie).toHaveBeenCalledWith({
+        name: 'sid',
+        path: '/',
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: false,
+      });
+      expect(mockDeleteCookie).toHaveBeenCalledWith({
+        name: 'role',
+        path: '/',
+        httpOnly: false,
+        sameSite: 'lax',
+        secure: false,
+      });
+    });
+
+    it('sets Secure when clearing stale cookies over HTTPS (SEC-2026-017)', () => {
+      const response = proxy(
+        requestFor('/login?reason=expired', signedIn, {
+          'sec-fetch-site': 'same-origin',
+          'x-forwarded-proto': 'https',
+        }),
+      );
+      expect(response.status).toBe(200);
+      expect(mockDeleteCookie).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'sid', secure: true, httpOnly: true }),
+      );
+      expect(mockDeleteCookie).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'role',
+          secure: true,
+          httpOnly: false,
+        }),
+      );
     });
 
     it.each([
-      ['an RSC fetch', { rsc: '1' }],
-      ['a prefetch', { 'next-router-prefetch': '1' }],
-      ['a segment prefetch', { 'next-router-segment-prefetch': '/login' }],
+      ['cross-site navigation', { 'sec-fetch-site': 'cross-site' }],
+      ['same-site subdomain navigation', { 'sec-fetch-site': 'same-site' }],
+      ['direct/unknown Sec-Fetch-Site none', { 'sec-fetch-site': 'none' }],
+      ['missing Sec-Fetch-Site header', {}],
+    ])(
+      'refuses to delete cookies on %s to prevent cross-site logout DoS (SEC-2026-017)',
+      (_label, headers) => {
+        const response = proxy(
+          requestFor('/login?reason=expired', signedIn, headers),
+        );
+        expect(response.status).toBe(200);
+        expect(mockDeleteCookie).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['an RSC fetch', { 'sec-fetch-site': 'same-origin', rsc: '1' }],
+      [
+        'a prefetch',
+        { 'sec-fetch-site': 'same-origin', 'next-router-prefetch': '1' },
+      ],
+      [
+        'a segment prefetch',
+        {
+          'sec-fetch-site': 'same-origin',
+          'next-router-segment-prefetch': '/login',
+        },
+      ],
     ])('leaves the cookie alone on %s', (_name, headers) => {
       const response = proxy(
         requestFor('/login?reason=expired', signedIn, headers),

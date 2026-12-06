@@ -13,6 +13,10 @@ jest.mock('next/navigation', () => ({
 }));
 
 describe('LoginForm integration', () => {
+  beforeEach(() => {
+    (global.fetch as jest.Mock).mockClear();
+  });
+
   afterEach(() => {
     jest.restoreAllMocks();
     router.replace.mockReset();
@@ -110,6 +114,51 @@ describe('LoginForm integration', () => {
 
     await waitFor(() => {
       expect(router.replace).toHaveBeenCalledWith('/change-password');
+    });
+  });
+
+  it('sends remember: false when «مرا به خاطر بسپار» is unchecked (SEC-2026-017)', async () => {
+    const user = userEvent.setup();
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          user: {
+            id: 'user-1',
+            fullName: 'سارا',
+            phone: '09123456789',
+            roles: ['User'],
+            role: 'User',
+            phoneVerified: true,
+            mustChangePassword: false,
+            prefs: {},
+            createdAt: '2026-01-01T00:00:00.000Z',
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    render(<LoginForm initialStatus="idle" />);
+
+    await user.type(screen.getByPlaceholderText('09123456789'), '09123456789');
+    await user.type(
+      screen.getByPlaceholderText('••••••••'),
+      'correct-password',
+    );
+    const rememberBox = screen.getByRole('checkbox', {
+      name: 'مرا به خاطر بسپار',
+    });
+    expect(rememberBox).toBeChecked();
+    await user.click(rememberBox);
+    expect(rememberBox).not.toBeChecked();
+
+    await user.click(screen.getByRole('button', { name: 'ورود' }));
+
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    const init = fetchSpy.mock.calls[0]?.[1] as RequestInit;
+    expect(JSON.parse(String(init.body))).toEqual({
+      phone: '09123456789',
+      password: 'correct-password',
+      remember: false,
     });
   });
 });

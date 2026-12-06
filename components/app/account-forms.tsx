@@ -203,6 +203,8 @@ function deviceLabel(device: string | null) {
 /** Lists active device sessions and allows non-current sessions to be revoked. */
 export function SessionList({ sessions }: { sessions: SessionDto[] }) {
   const router = useRouter();
+  const [logoutAllBusy, setLogoutAllBusy] = useState(false);
+  const [logoutAllError, setLogoutAllError] = useState<string | null>(null);
 
   return (
     <div className="flex flex-col gap-3">
@@ -223,20 +225,39 @@ export function SessionList({ sessions }: { sessions: SessionDto[] }) {
         </ul>
       </div>
 
+      {logoutAllError ? (
+        <Alert tone="error" icon="✕">
+          {logoutAllError}
+        </Alert>
+      ) : null}
+
       <form
         action={async () => {
-          await revokeOtherSessions();
-          // Every other device is signed out; this one stays valid, but the
-          // design's «همه» promises otherwise, so it leaves too.
-          router.replace('/login');
-          router.refresh();
+          setLogoutAllBusy(true);
+          setLogoutAllError(null);
+          try {
+            const result = await revokeOtherSessions();
+            if (result.tone !== 'success') {
+              setLogoutAllError(result.text);
+              setLogoutAllBusy(false);
+              return;
+            }
+            // POST /auth/logout-all revokes every session (including this one)
+            // and clears sid/role cookies on the action response (SEC-2026-017).
+            router.replace('/login');
+            router.refresh();
+          } catch {
+            setLogoutAllError('انجام نشد. لطفاً دوباره تلاش کنید.');
+            setLogoutAllBusy(false);
+          }
         }}
       >
         <button
           type="submit"
-          className="w-full rounded-2xl border border-error bg-surface px-4 py-3.5 text-right text-[14px] font-semibold text-error"
+          disabled={logoutAllBusy}
+          className="w-full rounded-2xl border border-error bg-surface px-4 py-3.5 text-right text-[14px] font-semibold text-error disabled:opacity-60"
         >
-          خروج از همهٔ دستگاه‌ها
+          {logoutAllBusy ? 'در حال خروج…' : 'خروج از همهٔ دستگاه‌ها'}
         </button>
       </form>
     </div>

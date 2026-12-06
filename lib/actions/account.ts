@@ -1,12 +1,14 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { cookies, headers } from 'next/headers';
 import { ApiError, request } from '@/lib/api';
 import {
   serverClientIp,
   serverCookieHeader,
   verifySession,
 } from '@/lib/dal';
+import { ROLE_HINT_COOKIE, SESSION_COOKIE } from '@/lib/session';
 
 /**
  * What every account action hands back to `useActionState`.
@@ -142,15 +144,42 @@ export async function revokeSession(
   return result;
 }
 
-/** Ends every session except the one making the request. */
+/**
+ * Ends every active session for the account — including the caller's own
+ * browser — and explicitly clears `sid` and `role` on the Next.js response
+ * because Node `fetch()` discards upstream `Set-Cookie` headers (SEC-2026-017).
+ */
 export async function revokeOtherSessions(): Promise<ActionState> {
   const result = await mutate(
     '/auth/logout-all',
     'POST',
     undefined,
-    'همهٔ دستگاه‌های دیگر خارج شدند.',
+    'از همهٔ دستگاه‌ها خارج شدید.',
   );
-  if (result.tone === 'success') revalidatePath('/settings');
+  if (result.tone === 'success') {
+    const incomingHeaders = await headers();
+    const secure =
+      incomingHeaders
+        .get('x-forwarded-proto')
+        ?.split(',')[0]
+        ?.trim()
+        .toLowerCase() === 'https';
+    const jar = await cookies();
+    jar.delete({
+      name: SESSION_COOKIE,
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure,
+    });
+    jar.delete({
+      name: ROLE_HINT_COOKIE,
+      path: '/',
+      httpOnly: false,
+      sameSite: 'lax',
+      secure,
+    });
+  }
   return result;
 }
 /**

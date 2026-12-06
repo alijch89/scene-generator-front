@@ -1,42 +1,11 @@
 import type { NextConfig } from 'next';
 
 /**
- * Origin the browser loads media and JSON from. Part of the CSP because the
- * API is a different origin in every deployment of this stack.
- */
-const apiOrigin = (() => {
-  try {
-    return new URL(
-      process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api',
-    ).origin;
-  } catch {
-    return 'http://localhost:3001';
-  }
-})();
-
-/**
- * `eval()` is a development-only dependency: React's dev build uses it to
- * reconstruct callstacks from other environments, and the dev server's bundles
- * are eval-wrapped for HMR. Both are absent from a production build, so the
- * relaxation never reaches a deployed response.
- */
-const scriptSrc = [
-  "'self'",
-  "'unsafe-inline'",
-  ...(process.env.NODE_ENV === 'production' ? [] : ["'unsafe-eval'"]),
-].join(' ');
-
-/**
- * Sent on every response.
+ * Static security headers sent on every response.
  *
- * Neither tier set any of these before, which left the payment and
- * account-deletion flows framable, the media endpoints MIME-sniffable, and a
- * first visit over HTTP downgradeable.
- *
- * `unsafe-inline` for styles is Next's requirement for its own injected
- * critical CSS; scripts get `unsafe-inline` only because the anti-FOUC script
- * in `app/layout.tsx` carries no nonce yet, and `unsafe-eval` is dropped from
- * production builds — nothing in the shipped bundle needs it.
+ * `Content-Security-Policy` is emitted per-request in `proxy.ts` with a fresh
+ * cryptographic script nonce (`'nonce-...' 'strict-dynamic'`), removing
+ * `'unsafe-inline'` from production `script-src` (SEC-2026-019).
  */
 const securityHeaders = [
   {
@@ -49,26 +18,6 @@ const securityHeaders = [
   {
     key: 'Permissions-Policy',
     value: 'camera=(), microphone=(), geolocation=(), payment=()',
-  },
-  {
-    key: 'Content-Security-Policy',
-    value: [
-      "default-src 'self'",
-      `connect-src 'self' ${apiOrigin}`,
-      // The eNAMAD trust seal has to load from eNAMAD's own host (see
-      // components/public/enamad-seal.tsx); it is the one image not vendored.
-      `img-src 'self' data: blob: ${apiOrigin} https://trustseal.enamad.ir`,
-      `media-src 'self' blob: ${apiOrigin}`,
-      // Both families are served out of public/fonts now; no third-party
-      // origin has to be allowed for type any more.
-      "font-src 'self'",
-      "style-src 'self' 'unsafe-inline'",
-      `script-src ${scriptSrc}`,
-      "frame-ancestors 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-      "object-src 'none'",
-    ].join('; '),
   },
 ];
 

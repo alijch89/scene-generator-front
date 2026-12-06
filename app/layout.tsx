@@ -4,6 +4,8 @@
  */
 
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
+import { CSP_NONCE_HEADER } from '@/lib/csp';
 import './globals.css';
 import { Providers } from './providers';
 
@@ -74,7 +76,11 @@ const themeScript = `
 `;
 
 /** Root layout that establishes the HTML document and global client providers. */
-export default function RootLayout({ children }: LayoutProps<'/'>) {
+export default async function RootLayout({ children }: LayoutProps<'/'>) {
+  // Reading the per-request nonce opts pages into dynamic rendering so Next.js
+  // stamps matching nonces on its own scripts and on themeScript (SEC-2026-019).
+  const nonce = (await headers()).get(CSP_NONCE_HEADER) ?? undefined;
+
   return (
     <html
       lang="fa"
@@ -96,7 +102,11 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           type="font/woff2"
           crossOrigin="anonymous"
         />
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script
+          nonce={nonce}
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: themeScript }}
+        />
       </head>
       <body className="flex min-h-full flex-col bg-bg text-ink">
         <Providers>{children}</Providers>

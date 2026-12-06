@@ -96,4 +96,60 @@ test.describe('public and anonymous browser journeys', () => {
     await page.getByRole('button', { name: 'پنهان کردن گذرواژه' }).click();
     await expect(field).toHaveAttribute('type', 'password');
   });
+
+  test('enforces per-request nonce CSP without unsafe-inline in production and hydrates with zero violations (SEC-2026-019)', async ({
+    page,
+  }) => {
+    await page.route('https://trustseal.enamad.ir/**', (route) => route.abort());
+
+    const violations: string[] = [];
+    const pageErrors: string[] = [];
+    await page.addInitScript(() => {
+      document.addEventListener('securitypolicyviolation', (event) => {
+        (window as unknown as { __cspViolations?: string[] }).__cspViolations ??= [];
+        (window as unknown as { __cspViolations: string[] }).__cspViolations.push(
+          `${event.effectiveDirective}:${event.blockedURI}`,
+        );
+      });
+    });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    const firstResponse = await page.goto('/login');
+    expect(firstResponse?.status()).toBe(200);
+    const firstCsp = firstResponse?.headers()['content-security-policy'] ?? '';
+    const firstScriptSrc = firstCsp
+      .split(';')
+      .map((part) => part.trim())
+      .find((part) => part.startsWith('script-src '));
+    expect(firstScriptSrc).toMatch(
+      /^script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'$/,
+    );
+    expect(firstScriptSrc).not.toContain('unsafe-inline');
+    expect(firstScriptSrc).not.toContain('unsafe-eval');
+
+    // Interactive React hydration works under the strict nonce CSP.
+    await page.getByRole('button', { name: 'نمایش گذرواژه' }).click();
+    await expect(page.locator('input[name="password"]')).toHaveAttribute(
+      'type',
+      'text',
+    );
+
+    const recorded = await page.evaluate(
+      () =>
+        (window as unknown as { __cspViolations?: string[] }).__cspViolations ??
+        [],
+    );
+    violations.push(...recorded);
+    expect(violations).toEqual([]);
+    expect(pageErrors).toEqual([]);
+
+    // Second navigation receives a fresh, distinct nonce.
+    const secondResponse = await page.goto('/');
+    expect(secondResponse?.status()).toBe(200);
+    const secondCsp = secondResponse?.headers()['content-security-policy'] ?? '';
+    expect(secondCsp).not.toBe(firstCsp);
+    expect(secondCsp).toMatch(
+      /script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/,
+    );
+  });
 });

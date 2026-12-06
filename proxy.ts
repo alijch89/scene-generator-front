@@ -1,4 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import {
+  buildCspHeader,
+  CSP_NONCE_HEADER,
+  generateCspNonce,
+} from '@/lib/csp';
 import { safeNextPath } from '@/lib/safe-redirect';
 import {
   ADMIN_ROLES,
@@ -83,6 +88,30 @@ const isHttpsRequest = (req: NextRequest) =>
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
+  // Per-request cryptographic nonce for strict CSP (SEC-2026-019). Forwarding
+  // Content-Security-Policy on the request headers lets Next.js 16 attach the
+  // nonce to framework/hydration scripts automatically, while x-nonce supplies
+  // it to RootLayout's pre-hydration theme script.
+  const nonce = generateCspNonce();
+  const csp = buildCspHeader(nonce);
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.set(CSP_NONCE_HEADER, nonce);
+  requestHeaders.set('Content-Security-Policy', csp);
+
+  const nextWithCsp = () => {
+    const response = NextResponse.next({
+      request: { headers: requestHeaders },
+    });
+    response.headers.set('Content-Security-Policy', csp);
+    return response;
+  };
+
+  const redirectWithCsp = (url: URL) => {
+    const response = NextResponse.redirect(url);
+    response.headers.set('Content-Security-Policy', csp);
+    return response;
+  };
+
   const hasSession = Boolean(req.cookies.get(SESSION_COOKIE)?.value);
   const role = req.cookies.get(ROLE_HINT_COOKIE)?.value as Role | undefined;
   const isAdminRole = role !== undefined && ADMIN_ROLES.includes(role);
@@ -107,7 +136,7 @@ export function proxy(req: NextRequest) {
     // So the login page can show «برای امنیت حساب از سیستم خارج شدید».
     url.searchParams.set('reason', 'expired');
     url.searchParams.set('next', pathname);
-    return NextResponse.redirect(url);
+    return redirectWithCsp(url);
   }
 
   // The same URL can reach a visitor who has signed in since. Next.js
@@ -124,7 +153,7 @@ export function proxy(req: NextRequest) {
         : '/dashboard'
       : target.pathname;
     url.search = startsWith(target.pathname, AUTH_PREFIXES) ? '' : target.search;
-    return NextResponse.redirect(url);
+    return redirectWithCsp(url);
   }
 
   // A server-rendered request can discover that this cookie is stale after
@@ -132,7 +161,7 @@ export function proxy(req: NextRequest) {
   // message instead of bouncing the user in a redirect loop, and clear the
   // stale cookie while doing it.
   if (hasSession && isExpiredLogin) {
-    const response = NextResponse.next();
+    const response = nextWithCsp();
     // Only a same-origin document load may delete the cookie:
     // - Next.js prefetches and RSC fetches carry cookies speculatively;
     // - Cross-site top-level GET navigations carry SameSite=Lax cookies and
@@ -161,7 +190,7 @@ export function proxy(req: NextRequest) {
     const url = req.nextUrl.clone();
     url.pathname = isAdminRole ? '/admin' : '/dashboard';
     url.search = '';
-    return NextResponse.redirect(url);
+    return redirectWithCsp(url);
   }
 
   // Keep each role in its own half of the product.
@@ -169,17 +198,17 @@ export function proxy(req: NextRequest) {
     const url = req.nextUrl.clone();
     url.pathname = '/dashboard';
     url.search = '';
-    return NextResponse.redirect(url);
+    return redirectWithCsp(url);
   }
 
   if (hasSession && isParentArea && isAdminRole) {
     const url = req.nextUrl.clone();
     url.pathname = '/admin';
     url.search = '';
-    return NextResponse.redirect(url);
+    return redirectWithCsp(url);
   }
 
-  return NextResponse.next();
+  return nextWithCsp();
 }
 
 /** Limits proxy execution to document routes, excluding framework and SVG assets. */

@@ -1,20 +1,26 @@
+import { CSP_NONCE_HEADER } from '@/lib/csp';
 import { proxy } from './proxy';
 
 const mockDeleteCookie = jest.fn();
+const mockNextCalls: { requestHeaders?: Headers }[] = [];
 
 jest.mock('next/server', () => ({
   NextResponse: {
-    redirect: (url: URL) => ({
-      status: 307,
-      headers: {
-        get: (name: string) => (name === 'location' ? url.toString() : null),
-      },
-    }),
-    next: () => ({
-      status: 200,
-      headers: { get: () => null },
-      cookies: { delete: mockDeleteCookie },
-    }),
+    redirect: (url: URL) => {
+      const headers = new Headers({ location: url.toString() });
+      return {
+        status: 307,
+        headers,
+      };
+    },
+    next: (init?: { request?: { headers?: Headers } }) => {
+      mockNextCalls.push({ requestHeaders: init?.request?.headers });
+      return {
+        status: 200,
+        headers: new Headers(),
+        cookies: { delete: mockDeleteCookie },
+      };
+    },
   },
 }));
 
@@ -32,15 +38,9 @@ const requestFor = (
     clone.clone = () => new URL(clone.toString());
     return clone;
   };
-  const normalizedHeaders = Object.fromEntries(
-    Object.entries(headers).map(([key, value]) => [key.toLowerCase(), value]),
-  );
   return {
     nextUrl,
-    headers: {
-      has: (name: string) => name.toLowerCase() in normalizedHeaders,
-      get: (name: string) => normalizedHeaders[name.toLowerCase()] ?? null,
-    },
+    headers: new Headers(headers),
     cookies: {
       get: (name: string) =>
         cookies[name] ? { value: cookies[name] } : undefined,
@@ -49,7 +49,10 @@ const requestFor = (
 };
 
 describe('route proxy', () => {
-  beforeEach(() => mockDeleteCookie.mockClear());
+  beforeEach(() => {
+    mockDeleteCookie.mockClear();
+    mockNextCalls.length = 0;
+  });
 
   it('redirects an anonymous visitor from protected parent routes to login', () => {
     const response = proxy(requestFor('/library'));
@@ -221,6 +224,72 @@ describe('route proxy', () => {
       );
       expect(response.status).toBe(200);
       expect(mockDeleteCookie).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('nonce-based Content-Security-Policy (SEC-2026-019)', () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+
+    afterEach(() => {
+      Object.defineProperty(process.env, 'NODE_ENV', {
+        value: originalNodeEnv,
+        configurable: true,
+        writable: true,
+      });
+    });
+
+    it('emits a unique per-request nonce in script-src without unsafe-inline or unsafe-eval in production', () => {
+      Object.defineProperty(process.env, 'NODE_ENV', {
+        value: 'production',
+        configurable: true,
+        writable: true,
+      });
+
+      const first = proxy(requestFor('/features'));
+      const firstForwarded = mockNextCalls.at(-1)?.requestHeaders;
+      const second = proxy(requestFor('/features'));
+      const secondForwarded = mockNextCalls.at(-1)?.requestHeaders;
+
+      const csp1 = first.headers.get('Content-Security-Policy');
+      const csp2 = second.headers.get('Content-Security-Policy');
+      const nonce1 = firstForwarded?.get(CSP_NONCE_HEADER);
+      const nonce2 = secondForwarded?.get(CSP_NONCE_HEADER);
+
+      expect(csp1).toBeTruthy();
+      expect(csp2).toBeTruthy();
+      expect(nonce1).toBeTruthy();
+      expect(nonce2).toBeTruthy();
+      expect(nonce1).not.toBe(nonce2);
+
+      const scriptSrc1 = csp1
+        ?.split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith('script-src '));
+      expect(scriptSrc1).toBe(
+        `script-src 'self' 'nonce-${nonce1}' 'strict-dynamic'`,
+      );
+      expect(scriptSrc1).not.toContain('unsafe-inline');
+      expect(scriptSrc1).not.toContain('unsafe-eval');
+
+      // Forwarded request CSP matches response CSP so Next.js injects the same nonce.
+      expect(firstForwarded?.get('Content-Security-Policy')).toBe(csp1);
+      expect(secondForwarded?.get('Content-Security-Policy')).toBe(csp2);
+    });
+
+    it('overwrites any attacker-supplied incoming x-nonce header', () => {
+      proxy(requestFor('/features', {}, { [CSP_NONCE_HEADER]: 'spoofed' }));
+      const forwarded = mockNextCalls.at(-1)?.requestHeaders;
+      expect(forwarded?.get(CSP_NONCE_HEADER)).not.toBe('spoofed');
+      expect(forwarded?.get('Content-Security-Policy')).toContain(
+        `'nonce-${forwarded?.get(CSP_NONCE_HEADER)}'`,
+      );
+    });
+
+    it('also attaches Content-Security-Policy on proxy redirect responses', () => {
+      const response = proxy(requestFor('/library'));
+      expect(response.status).toBe(307);
+      const csp = response.headers.get('Content-Security-Policy');
+      expect(csp).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/);
     });
   });
 });

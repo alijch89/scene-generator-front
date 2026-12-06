@@ -251,7 +251,7 @@ export type UserStatus = "ACTIVE" | "SUSPENDED";
 /** Child-photo storage and moderation states. */
 export type PhotoStatus = "NONE" | "PENDING" | "READY" | "FLAGGED" | "DELETED";
 /** Domain object under moderation review. */
-export type ModerationTarget = "STORY" | "CHILD_PHOTO";
+export type ModerationTarget = "STORY" | "CHILD_PHOTO" | "RELATION_PHOTO";
 /** Human-review lifecycle state. */
 export type ModerationStatus = "PENDING" | "APPROVED" | "REJECTED";
 /** Time windows supported by administrator metrics. */
@@ -548,14 +548,20 @@ export interface AdminModerationItem {
 export interface AdminModerationDetail extends AdminModerationItem {
   /** Story targets only. */
   ownIdea?: string | null;
+  topic?: string | null;
+  storyConsiderations?: string | null;
+  desiredMoral?: string | null;
   matchedWords?: string[];
   excerpt?: { index: number; text: string }[];
   storyStatus?: StoryStatus | null;
   theme?: StoryTheme | null;
-  /** Child-photo targets only. */
+  /** Child-photo and relation-photo targets. */
   photoStatus?: PhotoStatus | null;
   hasPhoto?: boolean;
   interests?: string[];
+  /** Supporting-character targets only. */
+  relationName?: string | null;
+  relationKind?: string | null;
 }
 
 /** Moderation list response and live pending count. */

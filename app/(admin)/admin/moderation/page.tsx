@@ -190,12 +190,24 @@ export default async function AdminModerationPage({
               ) : null}
             </div>
 
-            {selected.ownIdea ? (
+            {selected.ownIdea ||
+            selected.topic ||
+            selected.storyConsiderations ||
+            selected.desiredMoral ? (
               <div className="border-b border-border px-4.5 py-4">
-                <p className="mb-2.5 text-[12px] font-bold">ایدهٔ والد</p>
-                <p className="text-[12.5px] leading-[1.95] text-muted">
-                  «{selected.ownIdea}»
-                </p>
+                <p className="mb-2.5 text-[12px] font-bold">ورودی‌های والد</p>
+                <div className="flex flex-col gap-2 text-[12.5px] leading-[1.95] text-muted">
+                  {selected.ownIdea ? <p>ایدهٔ دلخواه: «{selected.ownIdea}»</p> : null}
+                  {selected.topic && selected.topic !== selected.ownIdea ? (
+                    <p>موضوع: «{selected.topic}»</p>
+                  ) : null}
+                  {selected.storyConsiderations ? (
+                    <p>ملاحظات داستان: «{selected.storyConsiderations}»</p>
+                  ) : null}
+                  {selected.desiredMoral ? (
+                    <p>پیام اخلاقی: «{selected.desiredMoral}»</p>
+                  ) : null}
+                </div>
               </div>
             ) : null}
 
@@ -228,6 +240,21 @@ export default async function AdminModerationPage({
                   {faDigits(selected.childAge ?? 0)} ساله
                   {selected.interests && selected.interests.length > 0
                     ? ` · علاقه‌ها: ${selected.interests.join('، ')}`
+                    : ''}
+                  .
+                </p>
+              </div>
+            ) : null}
+
+            {selected.targetType === 'RELATION_PHOTO' ? (
+              <div className="border-b border-border px-4.5 py-4">
+                <p className="text-[12.5px] leading-[1.9] text-muted">
+                  عکس شخصیت جانبی در این پنل نمایش داده نمی‌شود. شخصیت:{' '}
+                  {selected.relationName ?? '—'}
+                  {selected.relationKind ? ` (${selected.relationKind})` : ''} ·
+                  پروندهٔ {selected.childName ?? 'کودک'}
+                  {selected.childAge !== null
+                    ? `، ${faDigits(selected.childAge)} ساله`
                     : ''}
                   .
                 </p>

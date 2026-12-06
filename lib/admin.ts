@@ -104,7 +104,13 @@ export const MODERATION_REASON: Record<
 > = {
   sensitive_words: {
     label: 'پرچم خودکار',
-    detail: 'ایدهٔ ورودی کاربر شامل واژه‌های فهرست حساس بود.',
+    detail: 'متن‌های ورودی کاربر شامل واژه‌های فهرست حساس بود.',
+    kind: 'auto',
+    tone: 'warning',
+  },
+  ai_output_sensitive_words: {
+    label: 'پرچم خروجی هوش مصنوعی',
+    detail: 'عنوان یا متن تولیدشدهٔ قصه شامل واژه‌های فهرست حساس بود.',
     kind: 'auto',
     tone: 'warning',
   },
@@ -117,6 +123,12 @@ export const MODERATION_REASON: Record<
   photo_check: {
     label: 'بررسی عکس',
     detail: 'عکس تازهٔ پروندهٔ کودک در انتظار تأیید ایمنی است.',
+    kind: 'photo',
+    tone: 'warning',
+  },
+  relation_photo_check: {
+    label: 'بررسی عکس شخصیت جانبی',
+    detail: 'عکس تازهٔ شخصیت جانبی در انتظار تأیید ایمنی است.',
     kind: 'photo',
     tone: 'warning',
   },
@@ -181,6 +193,7 @@ export const AUDIT_TARGET_TYPE_LABEL: Record<string, string> = {
   order: 'سفارش',
   story: 'قصه',
   child_photo: 'عکس کودک',
+  relation_photo: 'عکس شخصیت جانبی',
   setting: 'تنظیمات',
   export: 'خروجی گزارش',
 };

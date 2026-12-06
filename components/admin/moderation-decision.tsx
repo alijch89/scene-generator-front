@@ -26,6 +26,7 @@ export function ModerationDecision({ item }: { item: AdminModerationDetail }) {
   const [error, setError] = useState<string | null>(null);
 
   const isStory = item.targetType === 'STORY';
+  const isRelationPhoto = item.targetType === 'RELATION_PHOTO';
 
   /** Submits an approval or rejection after required destructive confirmation. */
   async function decide(decision: 'approve' | 'reject') {
@@ -74,7 +75,9 @@ export function ModerationDecision({ item }: { item: AdminModerationDetail }) {
           <p className="mb-2.5 text-[12.5px] leading-[1.9]">
             {isStory
               ? 'قصه از کتابخانهٔ خانواده برداشته می‌شود، ویدیویش پاک می‌شود و به والد اطلاع داده می‌شود. این کار بازگشت‌ناپذیر است.'
-              : 'عکس کودک برای همیشه پاک می‌شود و به والد اطلاع داده می‌شود. این کار بازگشت‌ناپذیر است.'}
+              : isRelationPhoto
+                ? 'عکس شخصیت جانبی برای همیشه پاک می‌شود و به والد اطلاع داده می‌شود. این کار بازگشت‌ناپذیر است.'
+                : 'عکس کودک برای همیشه پاک می‌شود و به والد اطلاع داده می‌شود. این کار بازگشت‌ناپذیر است.'}
           </p>
           <div className="flex flex-wrap gap-2">
             <button

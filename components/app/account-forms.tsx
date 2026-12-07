@@ -405,6 +405,7 @@ export function DeleteAccountButton() {
         <Field label="گذرواژه">
           <PasswordInput
             autoComplete="current-password"
+            maxLength={128}
             value={value}
             disabled={disabled}
             required

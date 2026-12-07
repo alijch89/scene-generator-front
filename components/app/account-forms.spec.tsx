@@ -20,7 +20,7 @@ jest.mock('@/lib/actions/account', () => ({
   updateProfile: jest.fn(),
 }));
 
-import { SessionList } from './account-forms';
+import { DeleteAccountButton, SessionList } from './account-forms';
 
 const sessions: SessionDto[] = [
   {
@@ -77,5 +77,25 @@ describe('SessionList logout-all flow (SEC-2026-017)', () => {
     expect(
       screen.getByRole('button', { name: 'خروج از همهٔ دستگاه‌ها' }),
     ).toBeEnabled();
+  });
+});
+
+describe('DeleteAccountButton password length bound (SEC-2026-020)', () => {
+  beforeAll(() => {
+    HTMLDialogElement.prototype.showModal ??= function () {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close ??= function () {
+      this.removeAttribute('open');
+    };
+  });
+
+  it('caps the password confirmation input at 128 characters', async () => {
+    const user = userEvent.setup();
+    render(<DeleteAccountButton />);
+
+    await user.click(screen.getByRole('button', { name: 'پاک کردن حساب' }));
+    const passwordInput = screen.getByLabelText('گذرواژه');
+    expect(passwordInput).toHaveAttribute('maxLength', '128');
   });
 });

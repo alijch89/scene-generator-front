@@ -49,6 +49,10 @@ export default async function AdminUserDetailPage({
     user.phone &&
     user.id !== admin.id &&
     (user.role === 'User' || admin.roles.includes('SuperAdmin'));
+  const canChangeStatus =
+    user.id !== admin.id &&
+    (user.role === 'User' ||
+      (user.role === 'Admin' && admin.roles.includes('SuperAdmin')));
 
   return (
     <section className="animate-[pageIn_.35s_ease_both]">
@@ -75,11 +79,10 @@ export default async function AdminUserDetailPage({
             {faDate(user.createdAt)}
           </p>
         </div>
-        {/* Only a plain user account is suspendable; the API refuses anyone
-            holding an admin role and refuses the current session's own
-            account, so the button is hidden rather than offered and then
-            rejected. */}
-        {user.role === 'User' ? <UserStatusButton user={user} /> : null}
+        {/* Mirrors AdminUsersService.setStatus() (SEC-2026-020): Admins can
+            suspend/reactivate parent accounts; SuperAdmin can also act on
+            Admin accounts, while self and SuperAdmin targets remain protected. */}
+        {canChangeStatus ? <UserStatusButton user={user} /> : null}
       </div>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] items-start gap-3.5">

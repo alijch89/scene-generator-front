@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { CreateAdminDrawer } from '@/components/admin/create-admin-drawer';
 import {
   AdminHeader,
   FilterBar,
@@ -45,7 +46,8 @@ const STATUS_FILTER = [
 export default async function AdminUsersPage({
   searchParams,
 }: PageProps<'/admin/users'>) {
-  await requireAdmin();
+  const admin = await requireAdmin();
+  const isSuperAdmin = admin.roles.includes('SuperAdmin');
 
   const sp = await searchParams;
   const role = ROLE_FILTER.some((r) => r.value === sp.role && r.value)
@@ -116,6 +118,7 @@ export default async function AdminUsersPage({
             ))}
           </FilterSelect>
         </FilterBar>
+        {isSuperAdmin ? <CreateAdminDrawer /> : null}
         <a
           href={`${API_URL}/admin/export?kind=users`}
           className="rounded-lg border border-border bg-surface px-3.25 py-2 text-[12.5px] font-semibold text-ink hover:no-underline"
